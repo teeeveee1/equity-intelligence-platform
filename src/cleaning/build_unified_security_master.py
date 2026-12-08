@@ -45,18 +45,24 @@ main_df = main_df.reindex(columns=all_columns)
 sme_df = sme_df.reindex(columns=all_columns)
 
 
+# Convert listing date into a date type
+main_df["DATE_OF_LISTING"] = pd.to_datetime(
+    main_df["DATE_OF_LISTING"],
+     format="%d-%b-%Y",
+    errors="coerce"
+)
+
+sme_df["DATE_OF_LISTING"] = pd.to_datetime(
+    sme_df["DATE_OF_LISTING"],
+    format="%d-%b-%y",
+    errors="coerce"
+)
+
+
 # Combine datasets
 unified_df = pd.concat(
     [main_df, sme_df],
     ignore_index=True
-)
-
-
-# Convert listing date into a date type
-unified_df["DATE_OF_LISTING"] = pd.to_datetime(
-    unified_df["DATE_OF_LISTING"],
-    errors="coerce",
-    dayfirst=True
 )
 
 
