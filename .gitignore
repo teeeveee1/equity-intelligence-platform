@@ -23,3 +23,6 @@ venv/
 # Local database files
 *.db
 *.sqlite3
+
+data/raw/
+data/processed/prices/

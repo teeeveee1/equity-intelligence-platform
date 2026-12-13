@@ -78,3 +78,112 @@ The platform analyses historical stock market data to generate explainable tradi
 - The security master represents a current snapshot, not a complete historical record.
 - Historical and delisted securities may not be represented.
 - SME MARKET_LOT information was unavailable in the source file.
+
+
+## Milestone 5: Exploratory Data Analysis and Visualisation
+
+### Overview
+
+Performed exploratory data analysis on the consolidated NSE security master dataset using Python, Pandas and Plotly.
+
+### Analysis Performed
+
+- Analysed security distribution across Main Board and SME segments.
+- Examined trading series distribution.
+- Analysed listing-year distribution.
+- Identified missing values and data quality issues.
+- Checked uniqueness of security symbols and ISINs.
+- Examined the listing date range.
+
+### Key Findings
+
+| Metric | Result |
+|---|---:|
+| Total securities | 3,235 |
+| Main Board securities | 2,651 |
+| SME securities | 584 |
+| Unique symbols | 3,235 |
+| Unique ISINs | 3,235 |
+| Listing date range | 1995–2026 |
+
+### Visualisation
+
+Created a consolidated interactive Plotly dashboard containing:
+
+- KPI summary cards.
+- Securities by listing year.
+- Market segment distribution.
+- Trading series distribution.
+- Data quality summary.
+- Key observations.
+
+### Output Files
+
+- `data/processed/security_master_eda.csv`
+- `reports/security_master_dashboard.html`
+
+### Tools Used
+
+Python, Pandas, Plotly, PostgreSQL.
+
+
+## Milestone 6: Historical Price Data Pipeline
+
+### Overview
+
+Developed a standardisation and ingestion pipeline for NSE historical Bhavcopy data, supporting multiple source formats and market segments.
+
+### Data Sources and Format Support
+
+- Legacy NSE CM Bhavcopy CSV format.
+- Newer NSE CM UDiFF Bhavcopy format.
+- NSE SME Bhavcopy CSV format.
+
+### Data Standardisation
+
+- Column mapping and standardisation.
+- Trade date parsing.
+- Numeric type conversion.
+- Symbol, ISIN and series normalisation.
+- OHLC validation.
+- Missing-value inspection.
+- Duplicate-key detection.
+
+### Database Integration
+
+Historical price records are stored in PostgreSQL in the `daily_prices` table.
+
+The Python loader uses SQLAlchemy and supports:
+
+- Batch insertion of 500 records.
+- Missing-value handling.
+- Duplicate prevention through a composite unique index.
+- Safe repeated execution using `ON CONFLICT DO NOTHING`.
+
+### Validation Results
+
+| Metric | Result |
+|---|---:|
+| Standardised records | 6,993 |
+| Main Board records | 6,526 |
+| SME records | 467 |
+| Unique symbols | 4,128 |
+| Trading dates represented | 2 |
+| Invalid OHLC records | 0 |
+| Missing trade dates | 0 |
+| Duplicate records skipped on reload | 6,993 |
+
+### Current Data Coverage
+
+The validation dataset contains:
+
+- 5 July 2024: Legacy Main Board Bhavcopy.
+- 8 December 2026: UDiFF Main Board Bhavcopy.
+- 8 December 2026: SME Bhavcopy.
+
+**Note:** The ingestion pipeline has been implemented and tested using sample files. Full historical acquisition across the intended ten-year period remains pending.
+
+### Output
+
+- `data/processed/prices/standardized_daily_prices.csv`
+- PostgreSQL table: `public.daily_prices`
