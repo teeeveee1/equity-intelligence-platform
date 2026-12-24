@@ -17,7 +17,7 @@ def test_plotly_api_payload_uses_requested_range_and_exposes_signal_and_strategy
         frame["open"] *= 2 if symbol == "OTHER" else 1
         frame["high"] *= 2 if symbol == "OTHER" else 1
         frame["low"] *= 2 if symbol == "OTHER" else 1
-        return frame
+        return server.adjust_prices(frame)
     monkeypatch.setattr(server, "query_series", query)
     result = server.series_payload({"symbol":["TEST"], "start":["2020-02-01"], "end":["2020-04-30"], "compare":["OTHER"]})
     assert result["observations"] > 0
@@ -26,3 +26,6 @@ def test_plotly_api_payload_uses_requested_range_and_exposes_signal_and_strategy
     assert result["backtest"][-1]["benchmark_equity"] is not None
     assert result["comparison_symbol"] == "OTHER"
     assert result["comparison"]
+    assert "raw_close" in result["data"][-1]
+    assert "adjusted_close" in result["data"][-1]
+    assert result["data"][-1]["close"] == result["data"][-1]["adjusted_close"]

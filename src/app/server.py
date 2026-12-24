@@ -12,6 +12,7 @@ from sqlalchemy import URL, create_engine, text
 from dotenv import load_dotenv
 import os
 
+from src.cleaning.adjust_corporate_actions import adjust_prices
 from src.analysis.technical_engine import backtest, explain_signal, indicators, portfolio_backtest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,6 +42,7 @@ def query_series(symbol: str, start: str, end: str) -> pd.DataFrame:
     if not frame.empty:
         frame["trade_date"] = pd.to_datetime(frame["trade_date"], errors="raise")
         frame = frame.drop_duplicates("trade_date", keep="first")
+        frame = adjust_prices(frame)
     return frame
 
 
@@ -123,14 +125,14 @@ def series_payload(args: dict) -> dict:
                     closed_returns.append(float((1 + selected_returns.iloc[entry:exit_index + 1].fillna(0)).prod() - 1))
             metrics["completed_trades"] = len(closed_returns)
             metrics["win_rate"] = float(sum(value > 0 for value in closed_returns) / len(closed_returns)) if closed_returns else None
-    columns = ["trade_date", "open", "high", "low", "close", "volume", "daily_return", "sma_20", "sma_50", "sma_200", "rsi_14", "macd", "macd_signal", "volatility_20", "drawdown", "signal_signal", "signal_score", "signal_confidence"]
+    columns = ["trade_date", "open", "high", "low", "close", "raw_open", "raw_high", "raw_low", "raw_close", "adjusted_open", "adjusted_high", "adjusted_low", "adjusted_close", "raw_previous_close", "previous_close", "adjusted_previous_close", "price_adjustment_factor", "volume", "daily_return", "sma_20", "sma_50", "sma_200", "rsi_14", "macd", "macd_signal", "volatility_20", "drawdown", "signal_signal", "signal_score", "signal_confidence"]
     points = [{k: json_safe(v) for k, v in row.items()} for row in selected[columns].to_dict("records")]
     backtest_points = [{k: json_safe(v) for k, v in row.items()} for row in bt_view.to_dict("records")]
     comparison = []
     if portfolio_mode:
         comp = comparison_frame.loc[comparison_frame["trade_date"].between(start, end)].sort_values("trade_date").copy()
         if not comp.empty:
-            comp["indexed_close"] = comp["close"] / comp["close"].iloc[0]
+            comp["indexed_close"] = comp["adjusted_close"] / comp["adjusted_close"].iloc[0]
             comparison = [{"trade_date": json_safe(r.trade_date), "indexed_close": json_safe(r.indexed_close)} for r in comp.itertuples()]
     return {"symbol": symbol, "series": str(last.get("series", "")), "data": points, "backtest": backtest_points,
             "signal": signal, "metrics": metrics, "comparison_symbol": compare, "comparison": comparison, "portfolio_mode":portfolio_mode,

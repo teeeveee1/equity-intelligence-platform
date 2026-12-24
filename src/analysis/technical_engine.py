@@ -31,10 +31,28 @@ def indicators(frame: pd.DataFrame) -> pd.DataFrame:
     if missing:
         raise ValueError(f"Missing indicator columns: {sorted(missing)}")
     out = frame.copy()
+    # The ingestion table remains raw. Callers that have run the corporate-action
+    # transform pass its adjusted columns here; technical calculations use those
+    # prices while keeping the source values available as raw_* columns.
+    for column in ("open", "high", "low", "close"):
+        adjusted = f"adjusted_{column}"
+        if adjusted in out:
+            if f"raw_{column}" not in out:
+                out[f"raw_{column}"] = out[column]
+            out[column] = out[adjusted]
     out["trade_date"] = pd.to_datetime(out["trade_date"])
     out = out.sort_values(["symbol", "trade_date"], kind="stable")
+    if "adjusted_previous_close" in out:
+        if "raw_previous_close" not in out and "previous_close" in out:
+            out["raw_previous_close"] = out["previous_close"]
+        out["previous_close"] = out["adjusted_previous_close"]
     groups = out.groupby("symbol", sort=False, group_keys=False)
     out["daily_return"] = groups["close"].pct_change(fill_method=None)
+    if "adjusted_previous_close" in out:
+        reference_return = out["close"].div(out["adjusted_previous_close"].where(out["adjusted_previous_close"] > 0)).sub(1)
+        has_prior_observation = out.groupby("symbol", sort=False).cumcount().gt(0)
+        use_reference = reference_return.notna() & has_prior_observation
+        out.loc[use_reference, "daily_return"] = reference_return.loc[use_reference]
     out["cumulative_return"] = groups["close"].transform(lambda s: s / s.dropna().iloc[0] - 1 if s.notna().any() else s)
     for window in (20, 50, 200):
         out[f"sma_{window}"] = groups["close"].transform(lambda s: s.rolling(window, min_periods=window).mean())

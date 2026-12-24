@@ -9,7 +9,9 @@ python -B -m src.analysis.build_signal_history
 python -B -m src.analysis.build_bi_exports
 ```
 
-`data/processed/bi/market_overview.csv` contains actual daily counts, turnover, equal-weight close/previous-close return, cross-sectional return dispersion, and advancing/declining/unchanged counts. `security_performance.csv` contains first/last close, period return, annualized volatility, maximum drawdown, turnover and volume by symbol and series. `data/processed/market/signals/latest_signals.csv` adds actual latest signal explanations and single-security SMA50 strategy metrics; `signals/by_equity_security/` holds date-by-date signal and indicator records for the six project equity series.
+`data/processed/bi/market_overview.csv` contains actual daily counts, turnover, equal-weight adjusted close/adjusted previous-close return, cross-sectional return dispersion, and advancing/declining/unchanged counts. `security_performance.csv` retains raw first/last close fields and adds explicitly named adjusted first/last close fields; price return, annualized volatility, and maximum drawdown use adjusted prices. `data/processed/market/signals/latest_signals.csv` adds signal explanations and single-security SMA50 strategy metrics computed from adjusted prices; per-security signal history retains raw and adjusted close fields.
+
+The builders apply the reviewed ledger in `data/reference/corporate_actions.csv` before price-based calculations. PostgreSQL and raw NSE files remain unchanged. These are adjusted price returns, not total returns: dividends and rights issues are unsupported. Rerun both commands above to regenerate derived CSVs after this integration.
 
 These outputs are local derived datasets and are ignored by Git. Regenerate them after reloading PostgreSQL. The Power BI and Tableau desktop applications were not detected on the build machine, so their native dashboard files could not be opened or validated here.
 

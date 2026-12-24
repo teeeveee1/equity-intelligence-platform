@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-`data/reference/corporate_actions.csv` is the reviewed event ledger. `src/cleaning/adjust_corporate_actions.py` is a deterministic, non-destructive transformation layer. It adds adjusted price columns beside the source columns; it does not write to the raw Bhavcopy files or the input DataFrame, and it is not connected to indicators, signal generation, application KPIs, comparison charts, backtests, or PostgreSQL.
+`data/reference/corporate_actions.csv` is the reviewed event ledger. `src/cleaning/adjust_corporate_actions.py` is a deterministic, non-destructive transformation layer. It adds adjusted price columns beside the source columns and does not write to raw Bhavcopy files, source DataFrames, or PostgreSQL. The Plotly application, technical indicators, historical signal builder, and BI export builder now pass data through this layer before price-based analytics. PostgreSQL and NSE Bhavcopy values remain raw.
 
 Only the four confirmed events in the ledger are adjusted. Event terms and dates are marked `CONFIRMED`; the factor methodology and its source basis are separately identified in `factor_status`, `factor_method`, and `notes`.
 
@@ -39,7 +39,7 @@ NSE-discovered ex-demerger RELIANCE price / prior cum-demerger RELIANCE close
 
 For each raw row, all verified event factors with `ex_date > trade_date` are multiplied together and applied to `open`, `high`, `low`, and `close`. On the ex-date, the current day's OHLC is already on the post-action basis, so that event factor is excluded from those columns. `previous_close` is a reference to the prior session's price; its factor includes events where `ex_date >= trade_date`. This makes `adjusted_previous_close` on the ex-date equal the prior row's `adjusted_close`, before ordinary market movement on the ex-date.
 
-All raw columns remain in the returned frame unchanged. Added fields are `price_adjustment_factor`, `previous_close_adjustment_factor`, `adjusted_open`, `adjusted_high`, `adjusted_low`, `adjusted_close`, `adjusted_previous_close` (when raw `previous_close` exists), action IDs, and an adjustment-version marker. Volume and turnover remain raw. Positive multiplicative factors preserve OHLC ordering; invalid raw OHLC is rejected rather than silently repaired.
+All raw columns remain in the returned frame unchanged. Added fields are `price_adjustment_factor`, `previous_close_adjustment_factor`, `adjusted_open`, `adjusted_high`, `adjusted_low`, `adjusted_close`, `adjusted_previous_close` (when raw `previous_close` exists), action IDs, and an adjustment-version marker. The analytics layer uses adjusted OHLC and adjusted previous close for price returns, indicators, indexed comparisons, and price-based performance; it retains `raw_*` columns in transformed frames and API/signal outputs where those values are exposed. Volume and turnover remain raw. Positive multiplicative factors preserve OHLC ordering; invalid raw OHLC is rejected rather than silently repaired.
 
 Example:
 
@@ -61,4 +61,5 @@ The transformation is repeatable: it always derives adjusted values from the unc
 - Rights issues are unsupported. In particular, RELIANCE's 2020 1:15 rights issue at ₹1,257 per share is not represented; rights entitlement, subscription price, take-up, and theoretical ex-rights adjustment require separate treatment.
 - Other mergers, demergers, splits, consolidations, bonus issues, symbol changes, and capital reorganizations are unsupported unless separately verified and added to the ledger.
 - The factor is applied to equity rows for the affected symbol and source segment, and to the supported project equity series when a `series` column is present. Non-equity series and other segments are left at factor 1. Callers without those scope columns must provide an equity-only frame.
-- This layer is not yet integrated into any existing financial metric or strategy. No existing display or backtest result changes as part of this stage.
+- Analytics apply only the four verified ledger events. No total-return series is produced; cash dividends and rights issues remain unsupported.
+- Portfolio strategy construction and KPI naming are separate concerns. This integration supplies adjusted prices to existing analytics but does not alter portfolio-universe selection, execution assumptions, or KPI labels.

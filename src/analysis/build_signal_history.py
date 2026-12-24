@@ -10,6 +10,7 @@ import pandas as pd
 from sqlalchemy import text
 
 from database.connect_db import engine
+from src.cleaning.adjust_corporate_actions import ADJUSTMENT_VERSION, adjust_prices
 from src.analysis.technical_engine import backtest, explain_signal, indicators
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,7 +43,8 @@ def build() -> dict:
         expected_last = pd.Timestamp(pair.expected_last_date).date().isoformat()
         if path.exists() and meta.exists():
             saved = json.loads(meta.read_text(encoding="utf-8"))
-            if saved.get("rows") == expected_rows and saved.get("last_trade_date") == expected_last:
+            if (saved.get("rows") == expected_rows and saved.get("last_trade_date") == expected_last
+                    and saved.get("corporate_action_adjustment_version") == ADJUSTMENT_VERSION):
                 latest_rows.append(saved["latest"])
                 manifest_rows.append({"symbol":symbol,"series":series,"rows":expected_rows,"file":path.name,"resumed":True})
                 continue
@@ -63,9 +65,10 @@ def build() -> dict:
             continue
         if len(frame) != expected_rows or pd.Timestamp(frame["trade_date"].iloc[-1]).date().isoformat() != expected_last:
             raise RuntimeError(f"Database changed while signal history was being generated: {symbol}/{series}")
-        features = indicators(frame)
+        adjusted = adjust_prices(frame)
+        features = indicators(adjusted)
         signal_frame = features.apply(explain_signal, axis=1, result_type="expand")
-        export_cols = ["trade_date", "symbol", "series", "close", "daily_return", "sma_20", "sma_50", "sma_200", "ema_12", "ema_26", "rsi_14", "macd", "macd_signal", "volatility_20", "volume_ratio_20", "drawdown"]
+        export_cols = ["trade_date", "symbol", "series", "close", "raw_close", "adjusted_close", "adjusted_previous_close", "price_adjustment_factor", "daily_return", "sma_20", "sma_50", "sma_200", "ema_12", "ema_26", "rsi_14", "macd", "macd_signal", "volatility_20", "volume_ratio_20", "drawdown"]
         output = pd.concat([features[export_cols], signal_frame], axis=1)
         latest = output.iloc[-1].to_dict()
         temp = path.with_suffix(path.suffix + ".tmp")
@@ -81,7 +84,7 @@ def build() -> dict:
         latest_dict = {k: (v.item() if hasattr(v, "item") else v) for k, v in latest.items()}
         latest_dict["trade_date"] = str(latest["trade_date"].date())
         latest_with_backtest = latest_dict | {f"backtest_{k}":v for k,v in bt.items()}
-        summary = {"symbol":symbol,"series":series,"rows":len(output),"last_trade_date":latest_dict["trade_date"],"latest":latest_with_backtest,"backtest":bt}
+        summary = {"symbol":symbol,"series":series,"rows":len(output),"last_trade_date":latest_dict["trade_date"],"latest":latest_with_backtest,"backtest":bt,"corporate_action_adjustment_version":ADJUSTMENT_VERSION,"total_return_accuracy":False}
         meta_temp = meta.with_suffix(meta.suffix + ".tmp")
         meta_temp.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
         meta_temp.replace(meta)
@@ -91,7 +94,7 @@ def build() -> dict:
             print(f"securities={index}/{len(keys)}", flush=True)
     pd.DataFrame(latest_rows).to_csv(OUT / "latest_signals.csv", index=False)
     pd.DataFrame(manifest_rows).to_csv(OUT / "signal_manifest.csv", index=False)
-    report = {"equity_security_series":len(keys),"equity_series_filter":["EQ","BE","BZ","SM","ST","SZ"],"history_records":int(sum(r["rows"] for r in manifest_rows)),"latest_signals":len(latest_rows),"signal_history_dir":str(PER_SECURITY.relative_to(ROOT)),"source_table":"public.daily_prices","strategy":"long when close > SMA50; signal at close, position starts next available session","costs_bps_each_side":{"fee":10,"slippage":5}}
+    report = {"equity_security_series":len(keys),"equity_series_filter":["EQ","BE","BZ","SM","ST","SZ"],"history_records":int(sum(r["rows"] for r in manifest_rows)),"latest_signals":len(latest_rows),"signal_history_dir":str(PER_SECURITY.relative_to(ROOT)),"source_table":"public.daily_prices","price_basis":"corporate-action-adjusted OHLC; raw_close retained in each history file","total_return_accuracy":False,"unsupported_actions":["dividends","rights issues"],"strategy":"long when close > SMA50; signal at close, position starts next available session","costs_bps_each_side":{"fee":10,"slippage":5}}
     (OUT / "signal_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)
     return report
