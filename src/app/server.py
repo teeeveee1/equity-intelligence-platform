@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import numpy as np
 import pandas as pd
 from sqlalchemy import URL, create_engine, text
 from dotenv import load_dotenv
@@ -64,6 +65,37 @@ def json_safe(value):
     return value
 
 
+def security_price_metrics(frame: pd.DataFrame, start: str, end: str) -> dict:
+    """Compute primary-security price KPIs from valid adjusted closes in range.
+
+    Missing, non-finite, zero, and negative adjusted closes are excluded. Range
+    endpoints are the first and last valid observations on or inside the
+    requested inclusive date boundaries. Drawdown starts from the first valid
+    close in that range, independently of strategy or comparison data.
+    """
+    if "adjusted_close" not in frame or "trade_date" not in frame:
+        raise ValueError("Security KPIs require trade_date and adjusted_close")
+    start_date, end_date = pd.Timestamp(start), pd.Timestamp(end)
+    dates = pd.to_datetime(frame["trade_date"], errors="coerce")
+    closes = pd.to_numeric(frame["adjusted_close"], errors="coerce")
+    mask = dates.between(start_date, end_date, inclusive="both")
+    mask &= closes.gt(0) & np.isfinite(closes)
+    valid = pd.DataFrame({"trade_date": dates[mask], "adjusted_close": closes[mask]})
+    valid = valid.sort_values("trade_date", kind="stable")
+    if valid.empty:
+        return {"period_return": None, "max_drawdown": None, "observations": 0,
+                "first_trade_date": None, "last_trade_date": None,
+                "price_basis": "corporate-action-adjusted closing prices"}
+    prices = valid["adjusted_close"]
+    running_peak = prices.cummax()
+    return {"period_return": float(prices.iloc[-1] / prices.iloc[0] - 1),
+            "max_drawdown": float((prices / running_peak - 1).min()),
+            "observations": int(len(valid)),
+            "first_trade_date": valid["trade_date"].iloc[0],
+            "last_trade_date": valid["trade_date"].iloc[-1],
+            "price_basis": "corporate-action-adjusted closing prices"}
+
+
 def series_payload(args: dict) -> dict:
     symbol = args.get("symbol", [""])[0].strip().upper()
     start = args.get("start", ["2016-12-01"])[0]
@@ -81,6 +113,7 @@ def series_payload(args: dict) -> dict:
     if selected.empty:
         raise LookupError(f"No observations in range for {symbol}")
     last = selected.iloc[-1]
+    security_metrics = security_price_metrics(frame, start, end)
     signal = explain_signal(last)
     signal_rows = selected.apply(explain_signal, axis=1, result_type="expand")
     selected = pd.concat([selected, signal_rows.add_prefix("signal_")], axis=1)
@@ -135,7 +168,8 @@ def series_payload(args: dict) -> dict:
             comp["indexed_close"] = comp["adjusted_close"] / comp["adjusted_close"].iloc[0]
             comparison = [{"trade_date": json_safe(r.trade_date), "indexed_close": json_safe(r.indexed_close)} for r in comp.itertuples()]
     return {"symbol": symbol, "series": str(last.get("series", "")), "data": points, "backtest": backtest_points,
-            "signal": signal, "metrics": metrics, "comparison_symbol": compare, "comparison": comparison, "portfolio_mode":portfolio_mode,
+            "signal": signal, "metrics": metrics, "security_metrics": security_metrics,
+            "comparison_symbol": compare, "comparison": comparison, "portfolio_mode":portfolio_mode,
             "range": {"start": start, "end": end}, "observations": len(selected)}
 
 

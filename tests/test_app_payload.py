@@ -29,3 +29,11 @@ def test_plotly_api_payload_uses_requested_range_and_exposes_signal_and_strategy
     assert "raw_close" in result["data"][-1]
     assert "adjusted_close" in result["data"][-1]
     assert result["data"][-1]["close"] == result["data"][-1]["adjusted_close"]
+    prices = [row["adjusted_close"] for row in result["data"]]
+    expected_return = prices[-1] / prices[0] - 1
+    expected_drawdown = min(price / max(prices[:index + 1]) - 1 for index, price in enumerate(prices))
+    assert result["security_metrics"]["period_return"] == expected_return
+    assert result["security_metrics"]["max_drawdown"] == expected_drawdown
+
+    primary_only = server.series_payload({"symbol":["TEST"], "start":["2020-02-01"], "end":["2020-04-30"]})
+    assert primary_only["security_metrics"] == result["security_metrics"]
