@@ -17,6 +17,17 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "data/processed/market/signals"
 PER_SECURITY = OUT / "by_equity_security"
 EQUITY_SERIES = "'EQ','BE','BZ','SM','ST','SZ'"
+SIGNAL_CALCULATION_VERSION = "signal-history-v2-next-open"
+
+
+def saved_signal_action(saved: dict, expected_rows: int, expected_last: str) -> str:
+    """Return resume/rebuild for same-lineage signal outputs; reject changed lineage."""
+    if saved.get("rows") != expected_rows or saved.get("last_trade_date") != expected_last:
+        return "lineage_changed"
+    if (saved.get("corporate_action_adjustment_version") != ADJUSTMENT_VERSION or
+            saved.get("signal_calculation_version") != SIGNAL_CALCULATION_VERSION):
+        return "rebuild"
+    return "resume"
 
 
 def sha256(path: Path) -> str:
@@ -43,12 +54,13 @@ def build() -> dict:
         expected_last = pd.Timestamp(pair.expected_last_date).date().isoformat()
         if path.exists() and meta.exists():
             saved = json.loads(meta.read_text(encoding="utf-8"))
-            if (saved.get("rows") == expected_rows and saved.get("last_trade_date") == expected_last
-                    and saved.get("corporate_action_adjustment_version") == ADJUSTMENT_VERSION):
+            saved_action = saved_signal_action(saved, expected_rows, expected_last)
+            if saved_action == "resume":
                 latest_rows.append(saved["latest"])
                 manifest_rows.append({"symbol":symbol,"series":series,"rows":expected_rows,"file":path.name,"resumed":True})
                 continue
-            raise RuntimeError(f"Existing signal history has different database lineage; review before replacing: {path}")
+            if saved_action == "lineage_changed":
+                raise RuntimeError(f"Existing signal history has different database lineage; review before replacing: {path}")
         orphan_output = path.exists() and not meta.exists()
         if meta.exists() and not path.exists():
             raise RuntimeError(f"Partial signal output exists; refusing to overwrite: {path}")
@@ -84,7 +96,7 @@ def build() -> dict:
         latest_dict = {k: (v.item() if hasattr(v, "item") else v) for k, v in latest.items()}
         latest_dict["trade_date"] = str(latest["trade_date"].date())
         latest_with_backtest = latest_dict | {f"backtest_{k}":v for k,v in bt.items()}
-        summary = {"symbol":symbol,"series":series,"rows":len(output),"last_trade_date":latest_dict["trade_date"],"latest":latest_with_backtest,"backtest":bt,"corporate_action_adjustment_version":ADJUSTMENT_VERSION,"total_return_accuracy":False}
+        summary = {"symbol":symbol,"series":series,"rows":len(output),"last_trade_date":latest_dict["trade_date"],"latest":latest_with_backtest,"backtest":bt,"corporate_action_adjustment_version":ADJUSTMENT_VERSION,"signal_calculation_version":SIGNAL_CALCULATION_VERSION,"total_return_accuracy":False}
         meta_temp = meta.with_suffix(meta.suffix + ".tmp")
         meta_temp.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
         meta_temp.replace(meta)
@@ -94,7 +106,7 @@ def build() -> dict:
             print(f"securities={index}/{len(keys)}", flush=True)
     pd.DataFrame(latest_rows).to_csv(OUT / "latest_signals.csv", index=False)
     pd.DataFrame(manifest_rows).to_csv(OUT / "signal_manifest.csv", index=False)
-    report = {"equity_security_series":len(keys),"equity_series_filter":["EQ","BE","BZ","SM","ST","SZ"],"history_records":int(sum(r["rows"] for r in manifest_rows)),"latest_signals":len(latest_rows),"signal_history_dir":str(PER_SECURITY.relative_to(ROOT)),"source_table":"public.daily_prices","price_basis":"corporate-action-adjusted OHLC; raw_close retained in each history file","total_return_accuracy":False,"unsupported_actions":["dividends","rights issues"],"strategy":"long when close > SMA50; signal at close, position starts next available session","costs_bps_each_side":{"fee":10,"slippage":5}}
+    report = {"equity_security_series":len(keys),"equity_series_filter":["EQ","BE","BZ","SM","ST","SZ"],"history_records":int(sum(r["rows"] for r in manifest_rows)),"latest_signals":len(latest_rows),"signal_history_dir":str(PER_SECURITY.relative_to(ROOT)),"source_table":"public.daily_prices","price_basis":"corporate-action-adjusted OHLC; raw_close retained in each history file","corporate_action_adjustment_version":ADJUSTMENT_VERSION,"signal_calculation_version":SIGNAL_CALCULATION_VERSION,"total_return_accuracy":False,"unsupported_actions":["dividends","rights issues"],"strategy":"signal after close; execute at next session open; cash earns 0%","costs_bps_each_side":{"fee":10,"slippage":5}}
     (OUT / "signal_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)
     return report

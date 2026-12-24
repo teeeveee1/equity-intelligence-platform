@@ -11,6 +11,7 @@ from src.cleaning.adjust_corporate_actions import ADJUSTMENT_VERSION, adjust_pri
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "data/processed/bi"
+BI_CALCULATION_VERSION = "bi-adjusted-prices-v2"
 
 MARKET_SQL = text("""
 WITH preferred AS (
@@ -137,7 +138,7 @@ def build() -> dict:
     securities = _finish_security_states(security_states)
     market.to_csv(OUT / "market_overview.csv", index=False, date_format="%Y-%m-%d")
     securities.to_csv(OUT / "security_performance.csv", index=False, date_format="%Y-%m-%d")
-    report = {"database_table":"public.daily_prices", "database_rows":int(count), "first_date":str(first_date), "last_date":str(last_date), "market_overview_rows":len(market), "security_performance_rows":len(securities), "source_segment":"MAIN_BOARD", "series_preference":"EQ then lexical series, one symbol per day", "price_return_basis":"corporate-action-adjusted close / adjusted previous close - 1", "corporate_action_adjustment_version":ADJUSTMENT_VERSION, "total_return_accuracy":False, "unsupported_actions":["dividends","rights issues"], "files":["market_overview.csv","security_performance.csv"]}
+    report = {"database_table":"public.daily_prices", "database_rows":int(count), "first_date":str(first_date), "last_date":str(last_date), "market_overview_rows":len(market), "security_performance_rows":len(securities), "source_segment":"MAIN_BOARD", "series_preference":"EQ then lexical series, one symbol per day", "price_return_basis":"corporate-action-adjusted close / adjusted previous close - 1", "corporate_action_adjustment_version":ADJUSTMENT_VERSION, "bi_calculation_version":BI_CALCULATION_VERSION, "total_return_accuracy":False, "unsupported_actions":["dividends","rights issues"], "files":["market_overview.csv","security_performance.csv"]}
     (OUT / "export_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)
     return report
