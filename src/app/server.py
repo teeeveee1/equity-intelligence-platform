@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 import os
 
 from src.cleaning.adjust_corporate_actions import adjust_prices
-from src.analysis.technical_engine import backtest, explain_signal, indicators, portfolio_backtest
+from src.analysis.technical_engine import backtest, explain_signal, indicators
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
@@ -96,6 +96,57 @@ def security_price_metrics(frame: pd.DataFrame, start: str, end: str) -> dict:
             "price_basis": "corporate-action-adjusted closing prices"}
 
 
+def compare_price_series(primary: pd.DataFrame, comparison: pd.DataFrame,
+                         start: str, end: str, minimum_observations: int = 2) -> tuple[list[dict], dict]:
+    """Index two adjusted closing-price series on their common observed dates.
+
+    No prices are filled. Both series use the first valid common trading date as
+    index 100, and date-to-date returns use successive common observations.
+    Fewer than two common dates is reported as insufficient for performance.
+    """
+    def valid_rows(frame: pd.DataFrame) -> pd.DataFrame:
+        if not {"trade_date", "adjusted_close"}.issubset(frame.columns):
+            return pd.DataFrame(columns=["trade_date", "adjusted_close"])
+        dates = pd.to_datetime(frame["trade_date"], errors="coerce")
+        closes = pd.to_numeric(frame["adjusted_close"], errors="coerce")
+        mask = dates.between(pd.Timestamp(start), pd.Timestamp(end), inclusive="both")
+        mask &= closes.gt(0) & np.isfinite(closes)
+        result = pd.DataFrame({"trade_date": dates[mask], "adjusted_close": closes[mask]})
+        return result.drop_duplicates("trade_date", keep="first").sort_values("trade_date", kind="stable")
+
+    left = valid_rows(primary).rename(columns={"adjusted_close": "primary_close"})
+    right = valid_rows(comparison).rename(columns={"adjusted_close": "comparison_close"})
+    common = left.merge(right, on="trade_date", how="inner", validate="one_to_one").sort_values("trade_date", kind="stable")
+    primary_count, comparison_count, common_count = len(left), len(right), len(common)
+    status = "ready" if common_count >= minimum_observations else "insufficient_common_observations"
+    summary = {"status": status, "primary_observations": primary_count,
+               "comparison_observations": comparison_count, "common_observations": common_count,
+               "primary_only_dates": primary_count - common_count,
+               "comparison_only_dates": comparison_count - common_count,
+               "common_start_date": common["trade_date"].iloc[0] if common_count else None,
+               "common_end_date": common["trade_date"].iloc[-1] if common_count else None,
+               "primary_period_return": None, "comparison_period_return": None,
+               "index_base": 100.0, "price_basis": "corporate-action-adjusted closing prices"}
+    if common_count < minimum_observations:
+        return [], summary
+    primary_index = common["primary_close"] / common["primary_close"].iloc[0] * 100
+    comparison_index = common["comparison_close"] / common["comparison_close"].iloc[0] * 100
+    primary_returns = common["primary_close"].pct_change(fill_method=None)
+    comparison_returns = common["comparison_close"].pct_change(fill_method=None)
+    def nullable_return(value):
+        return None if pd.isna(value) else float(value)
+
+    points = [{"trade_date": json_safe(row.trade_date),
+               "primary_indexed_close": float(primary_index.iloc[i]),
+               "indexed_close": float(comparison_index.iloc[i]),
+               "primary_return": nullable_return(primary_returns.iloc[i]),
+               "comparison_return": nullable_return(comparison_returns.iloc[i])}
+              for i, row in enumerate(common.itertuples())]
+    summary["primary_period_return"] = float(primary_index.iloc[-1] / 100 - 1)
+    summary["comparison_period_return"] = float(comparison_index.iloc[-1] / 100 - 1)
+    return points, summary
+
+
 def series_payload(args: dict) -> dict:
     symbol = args.get("symbol", [""])[0].strip().upper()
     start = args.get("start", ["2016-12-01"])[0]
@@ -118,18 +169,30 @@ def series_payload(args: dict) -> dict:
     signal_rows = selected.apply(explain_signal, axis=1, result_type="expand")
     selected = pd.concat([selected, signal_rows.add_prefix("signal_")], axis=1)
     comparison_frame = query_series(compare, start, end) if compare and compare != symbol else pd.DataFrame()
-    portfolio_mode = not comparison_frame.empty
-    if portfolio_mode:
-        combined = pd.concat([frame, comparison_frame], ignore_index=True)
-        bt, metrics = portfolio_backtest(combined)
-        bt_view = bt.loc[bt["trade_date"].between(start, end), ["trade_date", "equity_curve", "benchmark_equity", "strategy_return", "active_securities", "turnover"]].copy()
+    if compare and compare != symbol:
+        comparison, comparison_summary = compare_price_series(frame, comparison_frame, start, end)
+        if comparison_frame.empty:
+            comparison_summary["status"] = "no_comparison_observations"
     else:
-        bt, metrics = backtest(frame)
-        bt["benchmark_equity"] = (1 + bt["benchmark_return"].fillna(0)).cumprod()
-        bt_view = bt.loc[bt["trade_date"].between(start, end), ["trade_date", "equity_curve", "benchmark_equity", "strategy_return", "position"]].copy()
+        comparison = []
+        comparison_summary = {"status": "same_as_primary" if compare == symbol else "not_requested",
+                              "primary_observations": 0, "comparison_observations": 0,
+                              "common_observations": 0, "primary_only_dates": 0,
+                              "comparison_only_dates": 0, "common_start_date": None,
+                              "common_end_date": None, "primary_period_return": None,
+                              "comparison_period_return": None, "index_base": 100.0,
+                              "price_basis": "corporate-action-adjusted closing prices"}
+    # A comparison is display-only. The strategy and its buy-and-hold benchmark
+    # always use the selected primary security alone.
+    bt, metrics = backtest(frame)
+    bt_view = bt.loc[bt["trade_date"].between(start, end),
+                     ["trade_date", "equity_curve", "benchmark_equity", "strategy_return", "position"]].copy()
     if not bt_view.empty:
-        bt_view["equity_curve"] /= bt_view["equity_curve"].iloc[0]
-        bt_view["benchmark_equity"] /= bt_view["benchmark_equity"].iloc[0]
+        before_start = bt.loc[bt["trade_date"] < pd.Timestamp(start)]
+        strategy_base = float(before_start["equity_curve"].iloc[-1]) if not before_start.empty else 1.0
+        benchmark_base = float(before_start["benchmark_equity"].iloc[-1]) if not before_start.empty else 1.0
+        bt_view["equity_curve"] /= strategy_base
+        bt_view["benchmark_equity"] /= benchmark_base
         metrics["total_return"] = float((1 + bt_view["strategy_return"].fillna(0)).prod() - 1)
         selected_benchmark = bt.loc[bt["trade_date"].between(start, end), "benchmark_return"]
         metrics["benchmark_return"] = float((1 + selected_benchmark.fillna(0)).prod() - 1)
@@ -137,39 +200,32 @@ def series_payload(args: dict) -> dict:
         peak = pd.concat([pd.Series([1.0]), strat_curve.reset_index(drop=True)]).cummax().iloc[1:].reset_index(drop=True)
         metrics["max_drawdown"] = float((strat_curve.reset_index(drop=True) / peak - 1).min())
         metrics["sharpe_annualized"] = float(bt_view["strategy_return"].mean() / bt_view["strategy_return"].std(ddof=1) * (252 ** 0.5)) if len(bt_view) > 1 and bt_view["strategy_return"].std(ddof=1) else None
-        if portfolio_mode:
-            metrics["entries"] = int(bt_view["turnover"].gt(0).sum())
-            metrics["positive_session_rate"] = float(bt_view["strategy_return"].gt(0).mean()) if len(bt_view) else None
-        else:
-            prior_position = bt.loc[bt["trade_date"] < pd.Timestamp(start), "position"]
-            prior = float(prior_position.iloc[-1]) if len(prior_position) else 0.0
-            positions = bt.loc[bt["trade_date"].between(start, end), "position"]
-            position_values = positions.reset_index(drop=True)
-            changes = position_values.diff().fillna(position_values.iloc[0] - prior) if len(position_values) else position_values
-            entries = [i for i, value in enumerate(changes) if value > 0]
-            exits = [i for i, value in enumerate(changes) if value < 0]
-            metrics["trades"] = len(entries)
-            closed_returns = []
-            selected_returns = bt_view["strategy_return"].reset_index(drop=True)
-            for entry in entries:
-                following = [i for i in exits if i > entry]
-                if following:
-                    exit_index = following[0]
-                    closed_returns.append(float((1 + selected_returns.iloc[entry:exit_index + 1].fillna(0)).prod() - 1))
-            metrics["completed_trades"] = len(closed_returns)
-            metrics["win_rate"] = float(sum(value > 0 for value in closed_returns) / len(closed_returns)) if closed_returns else None
+        prior_position = bt.loc[bt["trade_date"] < pd.Timestamp(start), "position"]
+        prior = float(prior_position.iloc[-1]) if len(prior_position) else 0.0
+        positions = bt.loc[bt["trade_date"].between(start, end), "position"]
+        position_values = positions.reset_index(drop=True)
+        changes = position_values.diff().fillna(position_values.iloc[0] - prior) if len(position_values) else position_values
+        entries = [i for i, value in enumerate(changes) if value > 0]
+        exits = [i for i, value in enumerate(changes) if value < 0]
+        metrics["trades"] = len(entries)
+        closed_returns = []
+        selected_returns = bt_view["strategy_return"].reset_index(drop=True)
+        for entry in entries:
+            following = [i for i in exits if i > entry]
+            if following:
+                exit_index = following[0]
+                closed_returns.append(float((1 + selected_returns.iloc[entry:exit_index + 1].fillna(0)).prod() - 1))
+        metrics["completed_trades"] = len(closed_returns)
+        metrics["win_rate"] = float(sum(value > 0 for value in closed_returns) / len(closed_returns)) if closed_returns else None
+        metrics["benchmark_type"] = "primary_security_buy_and_hold"
+        metrics["benchmark_constituents"] = [symbol]
+        metrics["benchmark_missing_observations"] = "no forward fill; close-to-close return is measured from the prior valid close"
     columns = ["trade_date", "open", "high", "low", "close", "raw_open", "raw_high", "raw_low", "raw_close", "adjusted_open", "adjusted_high", "adjusted_low", "adjusted_close", "raw_previous_close", "previous_close", "adjusted_previous_close", "price_adjustment_factor", "volume", "daily_return", "sma_20", "sma_50", "sma_200", "rsi_14", "macd", "macd_signal", "volatility_20", "drawdown", "signal_signal", "signal_score", "signal_confidence"]
     points = [{k: json_safe(v) for k, v in row.items()} for row in selected[columns].to_dict("records")]
     backtest_points = [{k: json_safe(v) for k, v in row.items()} for row in bt_view.to_dict("records")]
-    comparison = []
-    if portfolio_mode:
-        comp = comparison_frame.loc[comparison_frame["trade_date"].between(start, end)].sort_values("trade_date").copy()
-        if not comp.empty:
-            comp["indexed_close"] = comp["adjusted_close"] / comp["adjusted_close"].iloc[0]
-            comparison = [{"trade_date": json_safe(r.trade_date), "indexed_close": json_safe(r.indexed_close)} for r in comp.itertuples()]
     return {"symbol": symbol, "series": str(last.get("series", "")), "data": points, "backtest": backtest_points,
             "signal": signal, "metrics": metrics, "security_metrics": security_metrics,
-            "comparison_symbol": compare, "comparison": comparison, "portfolio_mode":portfolio_mode,
+            "comparison_symbol": compare, "comparison": comparison, "comparison_summary": comparison_summary,
             "range": {"start": start, "end": end}, "observations": len(selected)}
 
 

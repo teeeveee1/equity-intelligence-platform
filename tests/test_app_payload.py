@@ -13,10 +13,13 @@ def test_plotly_api_payload_uses_requested_range_and_exposes_signal_and_strategy
     def query(symbol, start, end):
         frame = base.copy()
         frame["symbol"] = symbol
-        frame["close"] *= 2 if symbol == "OTHER" else 1
-        frame["open"] *= 2 if symbol == "OTHER" else 1
-        frame["high"] *= 2 if symbol == "OTHER" else 1
-        frame["low"] *= 2 if symbol == "OTHER" else 1
+        if symbol == "OTHER":
+            falling = np.arange(300.0, 210.0, -1.0)
+            frame["open"] = falling
+            frame["close"] = falling
+            frame["high"] = falling + 1
+            frame["low"] = falling - 1
+            frame["previous_close"] = np.r_[falling[0], falling[:-1]]
         return server.adjust_prices(frame)
     monkeypatch.setattr(server, "query_series", query)
     result = server.series_payload({"symbol":["TEST"], "start":["2020-02-01"], "end":["2020-04-30"], "compare":["OTHER"]})
@@ -37,3 +40,7 @@ def test_plotly_api_payload_uses_requested_range_and_exposes_signal_and_strategy
 
     primary_only = server.series_payload({"symbol":["TEST"], "start":["2020-02-01"], "end":["2020-04-30"]})
     assert primary_only["security_metrics"] == result["security_metrics"]
+    assert result["backtest"] == primary_only["backtest"]
+    assert result["metrics"] == primary_only["metrics"]
+    assert result["metrics"]["benchmark_constituents"] == ["TEST"]
+    assert result["comparison_summary"]["status"] == "ready"
