@@ -1,0 +1,24 @@
+{
+  "name": "Equity Intelligence | Editorial Charcoal",
+  "dataColors": ["#8fac91", "#c17e73", "#c6ba99", "#8a9ba0", "#a59a86", "#777d76"],
+  "background": "#171716",
+  "foreground": "#e9e4d9",
+  "tableAccent": "#c6ba99",
+  "textClasses": {
+    "callout": {"fontFace": "IBM Plex Sans"},
+    "title": {"fontFace": "IBM Plex Serif"},
+    "header": {"fontFace": "IBM Plex Sans"},
+    "label": {"fontFace": "IBM Plex Sans"},
+    "largeTitle": {"fontFace": "IBM Plex Serif"}
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "title": [{"fontFamily": "IBM Plex Serif", "fontSize": 15, "color": {"solid": {"color": "#e9e4d9"}}}],
+        "background": [{"color": {"solid": {"color": "#201f1d"}}, "transparency": 0}],
+        "border": [{"show": true, "color": {"solid": {"color": "#393733"}}}]
+      }
+    },
+    "page": {"*": {"background": [{"color": {"solid": {"color": "#171716"}}, "transparency": 0}]}}
+  }
+}

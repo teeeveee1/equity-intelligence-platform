@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Equity Intelligence Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css"><script src="/plotly.min.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar"><div class="brand"><span class="mark">EI</span><span>EQUITY INTELLIGENCE <small>RESEARCH TERMINAL</small></span></div><div class="coverage">NSE CASH EQUITIES <i></i> 01 DEC 2016 — 22 DEC 2026</div></header>
+    <main>
+      <section class="heading"><div><p class="eyebrow">MARKET RESEARCH / SECURITY DETAIL</p><h1>Evidence over impulse.</h1><p class="subhead">A decade of daily NSE market history, interpreted through transparent measures.</p></div><div class="controls"><label>SECURITY<input id="symbol" list="matches" value="RELIANCE" autocomplete="off" placeholder="Search symbol"><datalist id="matches"></datalist></label><label>COMPARE<input id="compare" list="compare-matches" autocomplete="off" placeholder="Optional symbol"><datalist id="compare-matches"></datalist></label><label>FROM<input type="date" id="start" value="2016-12-01"></label><label>TO<input type="date" id="end" value="2026-12-22"></label><button id="load">ANALYSE</button></div></section>
+      <div id="notice" class="notice">Connecting to the verified daily price history…</div>
+      <section class="kpis">
+        <article><span class="label">LAST CLOSE</span><strong id="k-close">—</strong><small id="k-date">Awaiting data</small></article>
+        <article><span class="label">PERIOD RETURN</span><strong id="k-return">—</strong><small>Price return, selected period</small></article>
+        <article><span class="label">20D VOLATILITY</span><strong id="k-vol">—</strong><small>Annualised, rolling</small></article>
+        <article><span class="label">MAX DRAWDOWN</span><strong id="k-dd">—</strong><small>Selected period</small></article>
+        <article class="signal-kpi"><span class="label">LATEST SIGNAL</span><strong id="k-signal">—</strong><small id="k-confidence">Rule-based · no forecast guarantee</small></article>
+      </section>
+      <section class="grid-main"><article class="panel price-panel"><div class="panel-head"><div><span class="eyebrow">PRICE ACTION</span><h2 id="price-title">Price and trend</h2></div><span class="legend-note">Daily OHLC · SMA 20 / 50 / 200</span></div><div id="price-chart" class="chart tall"></div></article><article class="panel signal-panel"><div class="panel-head"><div><span class="eyebrow">SIGNAL NOTE</span><h2>Reading the evidence</h2></div><span class="chip" id="signal-chip">HOLD</span></div><p class="signal-copy" id="signal-copy">Select a security to load its latest evidence.</p><dl><dt>Rule strength</dt><dd id="signal-score">—</dd><dt>Risk context</dt><dd id="signal-risk">—</dd><dt>Invalidation</dt><dd id="signal-invalidation">—</dd><dt>Observations</dt><dd id="observations">—</dd></dl><p class="disclaimer">Signals describe historical indicator conditions. They are not investment advice and do not imply future returns.</p></article></section>
+      <section class="grid-lower"><article class="panel"><div class="panel-head"><div><span class="eyebrow">PARTICIPATION</span><h2>Volume</h2></div></div><div id="volume-chart" class="chart short"></div></article><article class="panel"><div class="panel-head"><div><span class="eyebrow">MOMENTUM</span><h2>Relative strength · 14</h2></div></div><div id="rsi-chart" class="chart short"></div></article><article class="panel"><div class="panel-head"><div><span class="eyebrow">TREND MOMENTUM</span><h2>MACD · 12 / 26 / 9</h2></div></div><div id="macd-chart" class="chart short"></div></article></section>
+      <section class="panel comparison-panel"><div class="panel-head"><div><span class="eyebrow">RELATIVE PERFORMANCE</span><h2>Indexed price comparison</h2></div><span class="legend-note">First visible close = 100</span></div><div id="comparison-chart" class="chart short"></div></section>
+      <section class="panel backtest"><div class="panel-head"><div><span class="eyebrow">HISTORICAL STRATEGY / SMA 50</span><h2>Trend participation, after costs</h2></div><span class="legend-note" id="backtest-rule">Close above SMA 50; position begins next session</span></div><div class="backtest-meta"><span>Costs <b>10 bps</b> per side</span><span>Slippage <b>5 bps</b> per side</span><span>Signal execution <b>next session</b></span><span>Benchmark <b id="benchmark-label">buy and hold</b></span></div><div id="backtest-chart" class="chart medium"></div><div class="metric-strip" id="backtest-metrics"></div></section>
+      <footer><span>Methodology: simple, reproducible technical rules using daily bhavcopy OHLCV.</span><span>Source: NSE historical CM Bhavcopy · Legacy / UDiFF</span></footer>
+    </main>
+  </div><script src="/app.js"></script>
+</body></html>

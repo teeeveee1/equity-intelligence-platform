@@ -1,0 +1,110 @@
+{
+  "database_table": "public.daily_prices",
+  "database_rows": 5843001,
+  "database_first_date": "2016-12-01",
+  "database_last_date": "2026-12-22",
+  "standardized_rows": 5842989,
+  "aggregate_difference": 12,
+  "date_segment_discrepancies": [
+    {
+      "trade_date": "2024-07-05",
+      "segment": "MAIN_BOARD",
+      "standardized_rows": 2766,
+      "database_rows": 2775,
+      "database_only_keys": 9,
+      "database_only_null_series": 9,
+      "database_only_keys_linked_to_missing_series_issues": 9,
+      "standardized_only_keys": 0,
+      "shared_keys_with_value_mismatches": 0,
+      "database_only_examples": [
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "862REC33",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "865IRFC29",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "910TCAP28",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "84TCHF28",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "9IBHFL26BA",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "737NTPC35C",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "76NHAI31",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "1035UCL26",
+          "nan"
+        ],
+        [
+          "2024-07-05 00:00:00",
+          "MAIN_BOARD",
+          "9PCHFL31A",
+          "nan"
+        ]
+      ]
+    },
+    {
+      "trade_date": "2026-12-08",
+      "segment": "MAIN_BOARD",
+      "standardized_rows": 3748,
+      "database_rows": 3751,
+      "database_only_keys": 3,
+      "database_only_null_series": 3,
+      "database_only_keys_linked_to_missing_series_issues": 3,
+      "standardized_only_keys": 0,
+      "shared_keys_with_value_mismatches": 0,
+      "database_only_examples": [
+        [
+          "2026-12-08 00:00:00",
+          "MAIN_BOARD",
+          "865IRFC29",
+          "nan"
+        ],
+        [
+          "2026-12-08 00:00:00",
+          "MAIN_BOARD",
+          "76NHAI31",
+          "nan"
+        ],
+        [
+          "2026-12-08 00:00:00",
+          "MAIN_BOARD",
+          "910TCAP28",
+          "nan"
+        ]
+      ]
+    }
+  ],
+  "interpretation": "The 12 database-only rows are pre-existing rows from the earlier sample load with null series. They are rejected by Milestone 8 validation as missing-series rows. All standardized keys are present in PostgreSQL and all shared key values match. These pre-existing rows were preserved; analytical queries filter invalid records.",
+  "status": "RECONCILED_WITH_12_RETAINED_INVALID_SAMPLE_ROWS"
+}

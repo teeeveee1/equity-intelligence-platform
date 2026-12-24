@@ -120,7 +120,10 @@ def process_main_board(file_path):
         result = pd.DataFrame({
             "trade_date": pd.to_datetime(
                 df["TIMESTAMP"],
-                format="%d-%b-%Y",
+                # NSE legacy files use both 4-digit and 2-digit years.
+                # `mixed` handles both without guessing based on filename.
+                format="mixed",
+                dayfirst=True,
                 errors="coerce"
             ),
             "symbol": df["SYMBOL"],

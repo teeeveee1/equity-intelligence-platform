@@ -26,3 +26,5 @@ venv/
 
 data/raw/
 data/processed/prices/
+data/processed/market/
+data/processed/bi/

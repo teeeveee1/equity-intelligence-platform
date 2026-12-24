@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8' ?>
+<datasource caption='NSE Market Overview' inline='true' name='federated.nse_market_overview' version='18.1'>
+  <connection class='textscan' directory='D:/Equity-Intelligence-Platform/data/processed/bi' filename='market_overview.csv' header='yes' />
+  <aliases enabled='yes' />
+  <column datatype='datetime' name='[trade_date]' role='dimension' type='ordinal' />
+  <column datatype='integer' name='[security_count]' role='measure' type='quantitative' />
+  <column datatype='integer' name='[total_volume]' role='measure' type='quantitative' />
+  <column datatype='real' name='[total_turnover]' role='measure' type='quantitative' />
+  <column datatype='real' name='[equal_weight_return]' role='measure' type='quantitative' />
+  <column datatype='real' name='[cross_section_return_dispersion]' role='measure' type='quantitative' />
+  <column datatype='integer' name='[advancers]' role='measure' type='quantitative' />
+  <column datatype='integer' name='[decliners]' role='measure' type='quantitative' />
+  <column datatype='integer' name='[unchanged]' role='measure' type='quantitative' />
+</datasource>
